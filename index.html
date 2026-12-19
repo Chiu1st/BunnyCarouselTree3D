@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BunnyCarouselTree3D · 丑萌兔霓虹盲盒圣诞树</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0c0d24; user-select: none;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  #gl:active { cursor: grabbing; }
+
+  #title-card {
+    position: fixed; left: 5.5%; top: 43%; transform: translateY(-50%);
+    z-index: 12; pointer-events: none; opacity: 0;
+  }
+  .tc-tag {
+    display: inline-block; padding: 5px 14px; border-radius: 999px;
+    background: rgba(255, 224, 130, 0.16); border: 1px solid rgba(255, 224, 130, 0.55);
+    color: #ffe89e; font-size: 13px; font-weight: 700; letter-spacing: 0.18em;
+    margin-bottom: 18px; box-shadow: 0 0 22px rgba(255, 214, 102, 0.28);
+  }
+  .tc-l1 {
+    font-size: clamp(50px, 4.9vw, 94px); font-weight: 900; line-height: 1.14;
+    letter-spacing: 0.06em; color: #ffffff;
+    text-shadow: 0 0 28px rgba(125, 211, 252, 0.40), 0 6px 22px rgba(5, 6, 20, 0.85);
+  }
+  .tc-l2 {
+    font-size: clamp(46px, 4.4vw, 84px); font-weight: 900; line-height: 1.18;
+    letter-spacing: 0.08em; margin-top: 6px;
+    background: linear-gradient(90deg, #fff3b0 0%, #fbbf24 55%, #f472b6 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 24px rgba(251, 191, 36, 0.38)) drop-shadow(0 5px 18px rgba(0, 0, 0, 0.85));
+  }
+  .tc-sub {
+    margin-top: 20px; font-size: 15px; letter-spacing: 0.28em; font-weight: 600;
+    color: rgba(203, 225, 255, 0.80); text-transform: uppercase;
+  }
+  #foot-mark {
+    position: fixed; left: 5.5%; bottom: 4.2%; z-index: 12; pointer-events: none;
+    font-size: 11.5px; letter-spacing: 0.28em; color: rgba(255, 232, 168, 0.48); opacity: 0;
+  }
+
+  #dock {
+    position: fixed; right: 26px; bottom: 26px; z-index: 20;
+    display: flex; gap: 10px; opacity: 0.45; transition: opacity 0.25s;
+  }
+  #dock:hover { opacity: 1; }
+  .btn {
+    padding: 8px 14px; border-radius: 999px; cursor: pointer;
+    background: rgba(16, 20, 52, 0.82); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 224, 130, 0.45); color: #fff6db;
+    font-size: 13px; font-weight: 600; transition: all 0.2s;
+  }
+  .btn:hover, .btn.active {
+    background: rgba(251, 191, 36, 0.24); border-color: #fde68a; color: #fff;
+  }
+  #modal {
+    position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center;
+    background: rgba(8, 10, 28, 0.72); backdrop-filter: blur(8px);
+  }
+  #modal.open { display: flex; }
+  .card {
+    width: 380px; padding: 24px; border-radius: 18px;
+    background: rgba(18, 22, 54, 0.96); border: 1px solid rgba(255, 224, 130, 0.42); color: #fff5d6;
+  }
+  .card h3 { font-size: 16px; color: #fde68a; margin-bottom: 14px; }
+  .fld { margin-bottom: 12px; }
+  .fld label { display: block; font-size: 12px; color: #b8c4e8; margin-bottom: 4px; }
+  .fld input {
+    width: 100%; padding: 9px 11px; border-radius: 9px; outline: none;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.20); color: #fff;
+  }
+  .acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="title-card">
+  <div class="tc-tag">BUNNY CAROUSEL · 2026</div>
+  <div class="tc-l1" id="txt-l1">丑萌兔圣诞树</div>
+  <div class="tc-l2" id="txt-l2">全员开蹦！</div>
+  <div class="tc-sub" id="txt-sub">MERRY CHRISTMAS · BLIND BOX EDITION</div>
+</div>
+<div id="foot-mark">3D INTERACTIVE BUNNY CAROUSEL TREE</div>
+
+<div id="dock">
+  <button class="btn active" id="btn-jump">🎉 全员齐跳</button>
+  <button class="btn" id="btn-disco">🪩 迪斯科灯</button>
+  <button class="btn" id="btn-edit">✎ 改祝福语</button>
+  <button class="btn" id="btn-bgm">♫ 导入BGM</button>
+  <button class="btn" id="btn-replay">↻ 重播开场</button>
+</div>
+<input type="file" id="bgm-in" accept="audio/*" style="display:none" />
+<audio id="bgm-au" loop></audio>
+
+<div id="modal">
+  <div class="card">
+    <h3>定制丑萌兔圣诞祝福</h3>
+    <div class="fld"><label>第一行</label><input id="in-l1" value="丑萌兔圣诞树" maxlength="10" /></div>
+    <div class="fld"><label>第二行</label><input id="in-l2" value="全员开蹦！" maxlength="10" /></div>
+    <div class="fld"><label>英文副标</label><input id="in-sub" value="MERRY CHRISTMAS · BLIND BOX EDITION" maxlength="38" /></div>
+    <div class="acts">
+      <button class="btn" id="btn-cancel">取消</button>
+      <button class="btn active" id="btn-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="assets/bunnies_bundle.js"></script>
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const VIDEO_MODE = params.get('video') === '1';
+  if (VIDEO_MODE) document.getElementById('dock').style.display = 'none';
+  if (params.get('l1')) document.getElementById('txt-l1').textContent = params.get('l1');
+  if (params.get('l2')) document.getElementById('txt-l2').textContent = params.get('l2');
+  if (params.get('sub')) document.getElementById('txt-sub').textContent = params.get('sub');
+
+  let seed = 20261222;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutCubic = (x) => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+  const easeOutBack = (x) => { const t = clamp(x, 0, 1), c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+
+  const canvas = document.getElementById('gl');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: VIDEO_MODE });
+  let W0 = window.innerWidth, H0 = window.innerHeight;
+  renderer.setPixelRatio(VIDEO_MODE ? 1 : Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(W0, H0);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, W0 / H0, 0.1, 180);
+
+  // ==================== SOFT NEON PRO-MIST BLOOM POST-PASS ====================
+  const rtType = renderer.capabilities.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const makeRT = (w, h, hasDepth = false) => new THREE.WebGLRenderTarget(Math.max(16, w), Math.max(16, h), {
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: rtType, depthBuffer: hasDepth,
+  });
+  let rtScene = makeRT(W0, H0, true);
+  let rtB1a = makeRT(W0 >> 1, H0 >> 1), rtB1b = makeRT(W0 >> 1, H0 >> 1);
+  let rtB2a = makeRT(W0 >> 2, H0 >> 2), rtB2b = makeRT(W0 >> 2, H0 >> 2);
+  const pScene = new THREE.Scene(), pCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const qGeo = new THREE.PlaneGeometry(2, 2);
+  const vSh = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+  const mBr = new THREE.ShaderMaterial({
+    uniforms: { tIn: { value: null } }, vertexShader: vSh,
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tIn; void main(){ vec3 c=texture2D(tIn,vUv).rgb; float b=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(0.76,1.18,b),1.0); }`,
+  });
+  const mBl = new THREE.ShaderMaterial({
+    uniforms: { tIn: { value: null }, uDir: { value: new THREE.Vector2(1/960, 0) } }, vertexShader: vSh,
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tIn; uniform vec2 uDir; void main(){ vec3 s=texture2D(tIn,vUv).rgb*0.227027; s+=texture2D(tIn,vUv+uDir*1.3846).rgb*0.316216; s+=texture2D(tIn,vUv-uDir*1.3846).rgb*0.316216; s+=texture2D(tIn,vUv+uDir*3.2308).rgb*0.07027; s+=texture2D(tIn,vUv-uDir*3.2308).rgb*0.07027; gl_FragColor=vec4(s,1.0); }`,
+  });
+  const mCo = new THREE.ShaderMaterial({
+    uniforms: { tScene: { value: null }, tB1: { value: null }, tB2: { value: null } }, vertexShader: vSh,
+    fragmentShader: `
+      varying vec2 vUv; uniform sampler2D tScene, tB1, tB2;
+      void main(){
+        vec3 col = texture2D(tScene,vUv).rgb + texture2D(tB1,vUv).rgb*0.34 + texture2D(tB2,vUv).rgb*0.48;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const pQuad = new THREE.Mesh(qGeo, mBr);
+  pScene.add(pQuad);
+  function renderBloom() {
+    renderer.setRenderTarget(rtScene); renderer.clear(); renderer.render(scene, camera);
+    pQuad.material = mBr; mBr.uniforms.tIn.value = rtScene.texture;
+    renderer.setRenderTarget(rtB1a); renderer.render(pScene, pCam);
+    pQuad.material = mBl;
+    mBl.uniforms.tIn.value = rtB1a.texture; mBl.uniforms.uDir.value.set(1.4/rtB1a.width, 0);
+    renderer.setRenderTarget(rtB1b); renderer.render(pScene, pCam);
+    mBl.uniforms.tIn.value = rtB1b.texture; mBl.uniforms.uDir.value.set(0, 1.4/rtB1a.height);
+    renderer.setRenderTarget(rtB1a); renderer.render(pScene, pCam);
+    mBl.uniforms.tIn.value = rtB1a.texture; mBl.uniforms.uDir.value.set(2.4/rtB2a.width, 0);
+    renderer.setRenderTarget(rtB2b); renderer.render(pScene, pCam);
+    mBl.uniforms.tIn.value = rtB2b.texture; mBl.uniforms.uDir.value.set(0, 2.4/rtB2a.height);
+    renderer.setRenderTarget(rtB2a); renderer.render(pScene, pCam);
+    pQuad.material = mCo; mCo.uniforms.tScene.value = rtScene.texture; mCo.uniforms.tB1.value = rtB1a.texture; mCo.uniforms.tB2.value = rtB2a.texture;
+    renderer.setRenderTarget(null); renderer.render(pScene, pCam);
+  }
+
+  // ==================== MIDNIGHT INDIGO-VIOLET AURORA SKY ====================
+  const skyGeo = new THREE.PlaneGeometry(2, 2);
+  const skyMat = new THREE.ShaderMaterial({
+    depthWrite: false, depthTest: false,
+    uniforms: { uTime: { value: 0 }, uDisco: { value: 0 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }`,
+    fragmentShader: `
+      varying vec2 vUv; uniform float uTime, uDisco;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p){ vec2 i=floor(p), f=fract(p), u=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x),u.y); }
+      float fbm(vec2 p){ float v=0.0, a=0.5; mat2 r=mat2(0.8,-0.6,0.6,0.8); for(int i=0;i<4;i++){ v+=a*noise(p); p=r*p*2.02; a*=0.5; } return v; }
+      void main() {
+        vec2 uv = vUv;
+        vec3 bot = vec3(0.062, 0.058, 0.175);
+        vec3 top = vec3(0.035, 0.042, 0.135);
+        vec3 col = mix(bot, top, uv.y);
+
+        // Sweeping indigo-teal & violet-magenta northern aurora ribbons
+        float arch1 = 0.56 + 0.15 * sin(uv.x * 3.0 - uTime * 0.22) + 0.05 * cos(uv.x * 6.0 + uTime * 0.15);
+        float d1 = uv.y - arch1;
+        float band1 = smoothstep(-0.10, 0.02, d1) * exp(-max(0.0, d1) * 4.2);
+        float rays1 = 0.45 + 0.55 * fbm(vec2(uv.x * 16.0 - uTime * 0.12, uv.y * 2.2));
+        float arch2 = 0.68 + 0.11 * cos(uv.x * 2.5 + uTime * 0.18);
+        float d2 = uv.y - arch2;
+        float band2 = smoothstep(-0.08, 0.02, d2) * exp(-max(0.0, d2) * 4.8);
+        float rays2 = 0.45 + 0.55 * fbm(vec2(uv.x * 12.0 + uTime * 0.10, uv.y * 2.0 + 2.5));
+
+        vec3 cCyan = vec3(0.14, 0.80, 0.82);
+        vec3 cViolet = vec3(0.54, 0.24, 0.88);
+        vec3 cPink = vec3(0.95, 0.36, 0.72);
+        float vertMask = smoothstep(0.24, 0.50, uv.y) * smoothstep(1.02, 0.80, uv.y);
+        col += (cCyan * band1 * pow(rays1, 1.4) * 0.36 + mix(cViolet, cPink, uDisco * (0.5 + 0.5*sin(uTime*3.0))) * band2 * pow(rays2, 1.4) * 0.34) * vertMask;
+
+        // Soft warm golden glow behind carousel right-center
+        float glow = exp(-length((uv - vec2(0.64, 0.42)) * vec2(1.4, 1.0)) * 2.8);
+        col += vec3(0.18, 0.14, 0.26) * glow;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+  skyMesh.frustumCulled = false; skyMesh.renderOrder = -100; scene.add(skyMesh);
+
+  // ==================== LIGHTING ====================
+  scene.add(new THREE.AmbientLight(0xc7d2fe, 0.85));
+  const keyL = new THREE.DirectionalLight(0xfff3d4, 1.8);
+  keyL.position.set(10, 16, 14); scene.add(keyL);
+  const cyanL = new THREE.PointLight(0x38e8ff, 2.5, 28, 1.5);
+  cyanL.position.set(-8, 7, 8); scene.add(cyanL);
+  const goldL = new THREE.PointLight(0xffcf5a, 2.8, 28, 1.5);
+  goldL.position.set(6, 10, 8); scene.add(goldL);
+
+  // ==================== LOAD ALL 8 BUNNY TEXTURES FROM EMBEDDED DATA URIS ====================
+  const BUNNY_TEX = {};
+  let loadedCount = 0;
+  const keys = Object.keys(window.BUNNY_DATA_URIS);
+  window.__bunniesReady = false;
+  for (const k of keys) {
+    const img = new Image();
+    const tex = new THREE.Texture(img);
+    tex.encoding = THREE.sRGBEncoding;
+    img.onload = () => {
+      tex.needsUpdate = true;
+      loadedCount++;
+      if (loadedCount === keys.length) window.__bunniesReady = true;
+    };
+    img.src = window.BUNNY_DATA_URIS[k];
+    BUNNY_TEX[k] = tex;
+  }
+
+  // ==================== ANIMATED SQUISHY BUNNY FACTORY (VERTEX SQUASH + SHEAR WOBBLE!) ====================
+  const bunnyGeo = new THREE.PlaneGeometry(1.0, 1.0, 1, 1);
+  // Shift geometry so y=0 is bottom feet (anchor at feet for natural bounce & tilt!)
+  bunnyGeo.translate(0, 0.5, 0);
+
+  function createBunnyCard(typeKey, scale, baseRotY = 0) {
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: true, side: THREE.DoubleSide,
+      uniforms: {
+        tMap: { value: BUNNY_TEX[typeKey] },
+        uSquash: { value: 0.0 },
+        uTilt: { value: 0.0 },
+        uTint: { value: new THREE.Color(0.96, 0.96, 0.98) },
+        uAlpha: { value: 1.0 },
+      },
+      vertexShader: `
+        uniform float uSquash, uTilt;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 p = position;
+          float sx = 1.0 - uSquash * 0.55;
+          float sy = 1.0 + uSquash;
+          p.x *= sx;
+          p.y *= sy;
+          p.x += uTilt * p.y * p.y * 0.42;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D tMap; uniform vec3 uTint; uniform float uAlpha;
+        varying vec2 vUv;
+        void main() {
+          vec4 c = texture2D(tMap, vUv);
+          if (c.a < 0.45) discard;
+          vec3 col = c.rgb * uTint;
+          gl_FragColor = vec4(col, uAlpha);
+        }
+      `,
+    });
+    const mesh = new THREE.Mesh(bunnyGeo, mat);
+    mesh.scale.setScalar(scale);
+    mesh.rotation.y = baseRotY;
+    // Soft ground contact shadow disc underneath feet
+    const shGeo = new THREE.CircleGeometry(scale * 0.34, 20);
+    shGeo.rotateX(-Math.PI / 2);
+    const shMat = new THREE.MeshBasicMaterial({ color: 0x050718, transparent: true, opacity: 0.38, depthWrite: false });
+    const shadow = new THREE.Mesh(shGeo, shMat);
+    shadow.position.y = 0.02;
+    const holder = new THREE.Group();
+    holder.add(shadow, mesh);
+    return { holder, mesh, shadow, mat, baseScale: scale };
+  }
+
+  // ==================== ICY-GOLD CIRCULAR SKATING STAGE & CAROUSEL TOWER ====================
+  const stageRoot = new THREE.Group();
+  scene.add(stageRoot);
+
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xffe28a, metalness: 0.32, roughness: 0.24, emissive: 0x9e6b14, emissiveIntensity: 0.58 });
+  const neonGoldMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.45, 1.24, 0.62) });
+  const neonCyanMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.45, 1.38, 1.35) });
+  const iceMat = new THREE.MeshStandardMaterial({ color: 0xcbe4ff, metalness: 0.25, roughness: 0.16, emissive: 0x1e3a6d, emissiveIntensity: 0.42 });
+
+  // Outer icy skating rink + concentric luminous gold rings
+  const rinkBase = new THREE.Mesh(new THREE.CylinderGeometry(6.9, 7.15, 0.34, 72), iceMat);
+  rinkBase.position.y = -0.17; stageRoot.add(rinkBase);
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(6.88, 0.09, 14, 96), neonGoldMat);
+  ring1.rotation.x = Math.PI / 2; ring1.position.y = 0.02; stageRoot.add(ring1);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(6.35, 0.05, 12, 96), neonGoldMat);
+  ring2.rotation.x = Math.PI / 2; ring2.position.y = 0.02; stageRoot.add(ring2);
+  const ring3 = new THREE.Mesh(new THREE.TorusGeometry(4.35, 0.055, 12, 80), neonCyanMat);
+  ring3.rotation.x = Math.PI / 2; ring3.position.y = 0.03; stageRoot.add(ring3);
+
+  // Seamless soft indigo radial ground reflection (ZERO hard black horizon seam!)
+  const outerFloor = new THREE.Mesh(
+    new THREE.RingGeometry(6.8, 22.0, 72),
+    new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `varying vec3 vP; void main(){ float r = length(vP.xy); float f = smoothstep(20.0, 7.0, r) * 0.42; gl_FragColor = vec4(vec3(0.24, 0.28, 0.56), f); }`,
+    })
+  );
+  outerFloor.rotation.x = -Math.PI / 2; outerFloor.position.y = -0.32;
+  scene.add(outerFloor);
+
+  // Central gleaming golden carousel pillar (tapered cone column)
+  const poleMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.88, 10.6, 32), goldMat);
+  poleMesh.position.y = 5.3;
+  stageRoot.add(poleMesh);
+
+  // ==================== GLOWING DUAL-COLOR SPIRAL BLIND-BOX TRACK (GOLD + EMERALD-CYAN GLASS!) ====================
+  const TREE_Y0 = 1.05;
+  const TREE_H = 9.55;
+  const TURNS = 4.25;
+  function spiralR(u) {
+    return 4.55 * Math.pow(clamp(1.0 - u * 0.86, 0.0, 1.0), 1.04) + 0.42;
+  }
+
+  // Build flat glowing glass spiral shelf + neon top & bottom rails
+  function makeSpiralShelf(segs = 360) {
+    const pos = [], idx = [];
+    const width = 0.78;
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const a = u * TURNS * Math.PI * 2;
+      const r = spiralR(u);
+      const y = TREE_Y0 + u * TREE_H;
+      const hw = width * (1.0 - u * 0.35);
+      const nx = Math.cos(a), nz = Math.sin(a);
+      pos.push(nx * (r - hw), y, nz * (r - hw));
+      pos.push(nx * (r + hw * 0.35), y, nz * (r + hw * 0.35));
+      if (i < segs) {
+        const k = i * 2;
+        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xbef5ff, metalness: 0.45, roughness: 0.14,
+      emissive: 0x38bdf8, emissiveIntensity: 0.55,
+      transparent: true, opacity: 0.72, side: THREE.DoubleSide,
+    });
+    return { mesh: new THREE.Mesh(geo, mat), geo, totalIdx: segs * 6, mat };
+  }
+
+  function makeNeonTube(rOff, yOff, radius, colHex, segs = 340) {
+    const pts = [];
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const a = u * TURNS * Math.PI * 2;
+      const r = spiralR(u) + rOff * (1.0 - u * 0.35);
+      pts.push(new THREE.Vector3(Math.cos(a) * r, TREE_Y0 + u * TREE_H + yOff, Math.sin(a) * r));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const geo = new THREE.TubeGeometry(curve, segs, radius, 8, false);
+    const mat = new THREE.MeshBasicMaterial({ color: colHex });
+    return { mesh: new THREE.Mesh(geo, mat), geo, totalIdx: geo.index.count, mat };
+  }
+
+  const shelf = makeSpiralShelf(360);
+  const railOuterGold = makeNeonTube(0.28, 0.04, 0.075, new THREE.Color(1.45, 1.24, 0.58), 340);
+  const railOuterCyan = makeNeonTube(0.28, -0.10, 0.062, new THREE.Color(0.38, 1.38, 1.32), 340);
+  const railInnerGold = makeNeonTube(-0.62, 0.02, 0.048, new THREE.Color(1.35, 1.12, 0.48), 320);
+  stageRoot.add(shelf.mesh, railOuterGold.mesh, railOuterCyan.mesh, railInnerGold.mesh);
+
+  // ==================== GLOWING PASTEL GIFT BOXES AROUND BASE ====================
+  const giftPalette = [0x38bdf8, 0xfbbf24, 0xf472b6, 0x34d399, 0xa78bfa, 0xfb923c];
+  const gifts = [];
+  for (let i = 0; i < 12; i++) {
+    const g = new THREE.Group();
+    const w = 0.62 + rand() * 0.42, h = 0.56 + rand() * 0.42, d = 0.62 + rand() * 0.40;
+    const col = giftPalette[i % giftPalette.length];
+    const bMat = new THREE.MeshStandardMaterial({ color: col, metalness: 0.22, roughness: 0.24, emissive: col, emissiveIntensity: 0.45 });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMat);
+    box.position.y = h / 2; g.add(box);
+    const rMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
+    const r1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, h + 0.03, 0.10), rMat); r1.position.y = h / 2; g.add(r1);
+    const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.10, h + 0.03, d + 0.04), rMat); r2.position.y = h / 2; g.add(r2);
+    const a = (i / 12) * Math.PI * 2 + 0.15;
+    const rad = 2.65 + (i % 2) * 0.92;
+    g.position.set(Math.cos(a) * rad, 0.02, Math.sin(a) * rad);
+    g.rotation.y = a;
+    g.scale.setScalar(0.001);
+    stageRoot.add(g);
+    gifts.push({ mesh: g, delay: 0.85 + i * 0.09 });
+  }
+
+  // ==================== 30 ANIMATED UGLY-CUTE BUNNIES ON THE SPIRAL CAROUSEL SHELF! ====================
+  const SHELF_TYPES = ['twintails', 'goggles', 'tracksuit', 'overalls', 'santa', 'classic', 'twintails', 'goggles', 'overalls', 'classic', 'tracksuit', 'santa'];
+  const shelfBunnies = [];
+  const SHELF_N = 30;
+  for (let i = 0; i < SHELF_N; i++) {
+    const u = 0.04 + (i / (SHELF_N - 1)) * 0.90;
+    const a = u * TURNS * Math.PI * 2;
+    const r = spiralR(u) - 0.14 * (1.0 - u * 0.35);
+    const y = TREE_Y0 + u * TREE_H + 0.03;
+    const typeKey = SHELF_TYPES[i % SHELF_TYPES.length];
+    const sc = lerp(1.68, 1.16, u);
+    const b = createBunnyCard(typeKey, sc);
+    b.holder.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+    b.holder.scale.setScalar(0.001);
+    stageRoot.add(b.holder);
+    shelfBunnies.push({
+      ...b,
+      u, baseY: y, phase: i * 0.78 + rand() * 1.4,
+      hopPeriod: 2.2 + (i % 5) * 0.55,
+      canSpin: (i % 4 === 1),
+      swayAmp: 0.16 + (i % 3) * 0.07,
+    });
+  }
+
+  // ==================== CROWN TOPPER: SILVER MIDDLE-PART BASKETBALL BUNNY IN GOLDEN 8-POINT STAR HALO! ====================
+  const crownGroup = new THREE.Group();
+  crownGroup.position.set(0, TREE_Y0 + TREE_H + 0.18, 0);
+  stageRoot.add(crownGroup);
+
+  const capMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.45, 0.28, 32), goldMat);
+  capMesh.position.y = -0.10; crownGroup.add(capMesh);
+
+  // Perfectly centered 8-Point Golden Star Halo orbiting behind Kun Bunny!
+  const starPts = [];
+  const starN = 16;
+  for (let i = 0; i <= starN; i++) {
+    const a = (i / starN) * Math.PI * 2 + Math.PI / 2;
+    const r = (i % 2 === 0) ? 2.15 : 1.25;
+    starPts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0));
+  }
+  const starGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(starPts, true), 96, 0.065, 8, true);
+  const starHalo = new THREE.Mesh(starGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.28, 0.58) }));
+  const innerCircleHalo = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.048, 10, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.55, 1.42, 0.92) }));
+  const crownAura = new THREE.Group();
+  crownAura.position.set(0, 1.05, 0);
+  crownAura.add(starHalo, innerCircleHalo);
+  crownGroup.add(crownAura);
+
+  const makeGlowTex = () => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 124);
+    g.addColorStop(0, 'rgba(255,244,196,0.92)'); g.addColorStop(0.35, 'rgba(255,212,102,0.38)'); g.addColorStop(1, 'rgba(255,190,80,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(c);
+  };
+  const crownGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.85 }));
+  crownGlow.position.set(0, 1.08, 0); crownGlow.scale.set(5.6, 5.6, 1);
+  crownGroup.add(crownGlow);
+
+  const kunBunny = createBunnyCard('kun', 2.08);
+  kunBunny.holder.position.set(0, 0.04, 0);
+  crownGroup.add(kunBunny.holder);
+
+  // ==================== SKATING STAGE PARADE BUNNIES (WADDLING FAT BUNNY + SANTA & CLASSIC BUNNIES!) ====================
+  const paradeSpecs = [
+    { type: 'chubby',  r: 5.25, a0: 0.55, spd: 0.22, sc: 2.15, waddle: 0.22, hop: 0.14 },
+    { type: 'santa',   r: 5.55, a0: -0.32, spd: 0.34, sc: 1.62, waddle: 0.18, hop: 0.32 },
+    { type: 'classic', r: 5.85, a0: -1.10, spd: 0.30, sc: 1.50, waddle: 0.16, hop: 0.28 },
+    { type: 'classic', r: 5.75, a0: 1.55, spd: 0.28, sc: 1.52, waddle: 0.15, hop: 0.26 },
+    { type: 'overalls',r: 5.45, a0: 2.55, spd: 0.32, sc: 1.55, waddle: 0.17, hop: 0.30 },
+    { type: 'twintails',r:5.60, a0: -2.25, spd: 0.29, sc: 1.58, waddle: 0.18, hop: 0.34 },
+  ];
+  const paradeBunnies = [];
+  for (let i = 0; i < paradeSpecs.length; i++) {
+    const sp = paradeSpecs[i];
+    const b = createBunnyCard(sp.type, sp.sc);
+    b.holder.scale.setScalar(0.001);
+    stageRoot.add(b.holder);
+    paradeBunnies.push({ ...b, ...sp, delay: 1.2 + i * 0.16, phase: i * 1.15 });
+  }
+
+  // ==================== FALLING CRYSTAL SNOWFLAKES & SPARKLE FAIRY DUST ====================
+  const SNOW_N = 460;
+  const snPos = new Float32Array(SNOW_N * 3), snMeta = new Float32Array(SNOW_N * 3);
+  for (let i = 0; i < SNOW_N; i++) {
+    snPos[i * 3] = (rand() - 0.5) * 36;
+    snPos[i * 3 + 1] = rand() * 20;
+    snPos[i * 3 + 2] = (rand() - 0.5) * 26;
+    snMeta[i * 3] = 5 + rand() * 14;
+    snMeta[i * 3 + 1] = 0.45 + rand() * 0.95;
+    snMeta[i * 3 + 2] = rand() * 6.28;
+  }
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snPos, 3));
+  snowGeo.setAttribute('aMeta', new THREE.BufferAttribute(snMeta, 3));
+  const snowMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uScale: { value: H0 / 1080.0 } },
+    vertexShader: `
+      attribute vec3 aMeta; uniform float uTime, uScale;
+      varying float vA;
+      void main() {
+        vec3 p = position;
+        p.y = mod(p.y - uTime * aMeta.y, 20.0) - 0.4;
+        p.x += sin(uTime * 0.75 + aMeta.z) * 0.55;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        vA = smoothstep(0.0, 2.0, p.y) * smoothstep(19.5, 16.5, p.y) * (0.55 + 0.45 * sin(uTime * 3.5 + aMeta.z));
+        gl_PointSize = clamp(aMeta.x * (22.0 / max(3.0, -mv.z)) * uScale, 2.0, 22.0);
+      }
+    `,
+    fragmentShader: `
+      varying float vA;
+      void main() {
+        float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard;
+        float a = (exp(-d*d*20.0) + exp(-d*d*5.5)*0.35) * vA;
+        gl_FragColor = vec4(vec3(0.90, 0.96, 1.0) * a, a);
+      }
+    `,
+  });
+  scene.add(new THREE.Points(snowGeo, snowMat));
+
+  // ==================== INTERACTION & ANIMATION TIMELINE ====================
+  let discoMode = false, partyJumpT0 = -10, dragYaw = 0, dragPitch = 0, dragZoom = 1.0;
+  let isDrag = false, lx = 0, ly = 0, lastT = 0;
+  if (!VIDEO_MODE) {
+    canvas.addEventListener('pointerdown', (e) => { isDrag = true; lx = e.clientX; ly = e.clientY; });
+    window.addEventListener('pointerup', () => { isDrag = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (!isDrag) return;
+      dragYaw += (e.clientX - lx) * 0.0055;
+      dragPitch = clamp(dragPitch + (e.clientY - ly) * 0.004, -0.28, 0.36);
+      lx = e.clientX; ly = e.clientY;
+    });
+    canvas.addEventListener('wheel', (e) => { dragZoom = clamp(dragZoom + e.deltaY * 0.0008, 0.74, 1.42); }, { passive: true });
+  }
+
+  const titleEl = document.getElementById('title-card');
+  const footEl = document.getElementById('foot-mark');
+
+  function setVideoTime(t) {
+    lastT = t;
+    const isDisco = discoMode || (t >= 9.0 && t <= 12.2) || (t >= 19.2 && t <= 22.4);
+    skyMat.uniforms.uTime.value = t;
+    skyMat.uniforms.uDisco.value = isDisco ? 1.0 : 0.0;
+    snowMat.uniforms.uTime.value = t;
+
+    // Gentle carousel tower spin!
+    const towerYaw = t * 0.34 + (VIDEO_MODE ? 0 : dragYaw);
+    stageRoot.rotation.y = towerYaw;
+
+    // 1. Gift boxes pop up on icy stage (0.85s -> 2.4s)
+    for (const g of gifts) {
+      g.mesh.scale.setScalar(Math.max(0.001, easeOutBack((t - g.delay) / 0.48)));
+    }
+
+    // 2. Neon spiral track sweeps upward (1.9s -> 7.6s)
+    const trkP = easeOutCubic((t - 1.9) / 5.7);
+    shelf.geo.setDrawRange(0, Math.floor(shelf.totalIdx * trkP));
+    railOuterGold.geo.setDrawRange(0, Math.floor(railOuterGold.totalIdx * trkP));
+    railOuterCyan.geo.setDrawRange(0, Math.floor(railOuterCyan.totalIdx * trkP));
+    railInnerGold.geo.setDrawRange(0, Math.floor(railInnerGold.totalIdx * trkP));
+    poleMesh.scale.y = Math.max(0.01, easeOutCubic((t - 1.2) / 5.2));
+    poleMesh.position.y = 5.3 * poleMesh.scale.y;
+
+    // Global synchronized party jump wave (at 9.1s coronation, 19.4s encore, or button click!)
+    let partyWave = 0.0;
+    for (const pt of [9.1, 14.5, 19.4, partyJumpT0]) {
+      const dt = t - pt;
+      if (dt >= 0 && dt < 0.72) {
+        partyWave = Math.max(partyWave, Math.sin((dt / 0.72) * Math.PI));
+      }
+    }
+
+    // 3. 26 Shelf Bunnies pop out like blind-box toys & dance/squish/hop/spin!
+    const camPos = camera.position;
+    for (const b of shelfBunnies) {
+      const popP = (trkP - b.u * 0.90) / 0.14;
+      const scPop = popP > 0 ? easeOutBack(popP) : 0.0001;
+      b.holder.scale.setScalar(Math.max(0.0001, scPop));
+
+      // Local rhythmic bounce + periodic solo hop!
+      const beat = Math.sin(t * 5.2 + b.phase);
+      const hopPhase = (t + b.phase) % b.hopPeriod;
+      let soloHop = 0.0, spinY = 0.0;
+      if (hopPhase < 0.48) {
+        const hp = hopPhase / 0.48;
+        soloHop = Math.sin(hp * Math.PI) * 0.46;
+        if (b.canSpin) spinY = hp * Math.PI * 2;
+      }
+      const totalHop = soloHop + partyWave * 0.62;
+      b.holder.position.y = b.baseY + totalHop;
+
+      // Rubbery squash & stretch + hilarious head tilt sway!
+      const squash = totalHop > 0.05 ? (totalHop * 0.22) : (beat * 0.075);
+      b.mat.uniforms.uSquash.value = squash;
+      b.mat.uniforms.uTilt.value = Math.sin(t * 4.2 + b.phase * 1.3) * b.swayAmp;
+      b.shadow.scale.setScalar(clamp(1.0 - totalHop * 0.55, 0.35, 1.0));
+
+      // Keep bunny sprite facing camera while preserving carousel 3D depth (+ spin!)
+      b.mesh.lookAt(camPos.x, b.holder.position.y + 0.5, camPos.z);
+      b.mesh.rotation.y += spinY;
+    }
+
+    // 4. Apex Silver Middle-Part Basketball Bunny + Golden Star Halo (7.6s -> 9.0s)
+    const crP = easeOutBack((t - 7.6) / 0.95);
+    crownGroup.visible = t > 7.55;
+    crownGroup.scale.setScalar(Math.max(0.001, crP));
+    const kunHop = Math.max(0, Math.sin(t * 4.8)) * 0.24 + partyWave * 0.72;
+    kunBunny.holder.position.y = 0.04 + kunHop;
+    kunBunny.mat.uniforms.uSquash.value = kunHop > 0.06 ? kunHop * 0.18 : Math.sin(t * 5.6) * 0.07;
+    kunBunny.mat.uniforms.uTilt.value = Math.sin(t * 3.8) * 0.20;
+    // Keep crown aura & Kun Bunny perfectly centered facing viewer!
+    crownAura.lookAt(camPos.x, crownGroup.position.y + 1.05, camPos.z);
+    const toCam = new THREE.Vector3(camPos.x, 0, camPos.z).normalize();
+    crownAura.position.set(-toCam.x * 0.42, 1.05, -toCam.z * 0.42);
+    starHalo.rotation.z = t * 0.45;
+    kunBunny.mesh.lookAt(camPos.x, crownGroup.position.y + 1.0, camPos.z);
+    if (partyWave > 0.01) kunBunny.mesh.rotation.y += (1.0 - partyWave) * Math.PI * 2;
+
+    // 5. Bottom Skating Rink Parade Bunnies (giant fat bunny waddling + hopping crew!)
+    for (const pb of paradeBunnies) {
+      const scP = easeOutBack((t - pb.delay) / 0.55);
+      pb.holder.scale.setScalar(Math.max(0.001, scP));
+      const ang = pb.a0 + t * pb.spd;
+      const stepBob = Math.abs(Math.sin(t * 5.4 + pb.phase)) * pb.hop + partyWave * 0.45;
+      pb.holder.position.set(Math.cos(ang) * pb.r, 0.03 + stepBob, Math.sin(ang) * pb.r);
+      pb.mat.uniforms.uSquash.value = stepBob * 0.25 - 0.05;
+      pb.mat.uniforms.uTilt.value = Math.sin(t * 5.4 + pb.phase) * pb.waddle;
+      pb.mesh.lookAt(camPos.x, 0.8, camPos.z);
+    }
+
+    // ==================== CINEMATIC CAROUSEL CAMERA CHOREOGRAPHY ====================
+    let cx = 0, cy = 4.2, cz = 18.0, lx0 = 0, ly0 = 5.2;
+    if (t < 2.2) {
+      // Low glide over icy skating stage watching fat bunny & gift boxes pop in
+      const u = easeOutCubic(t / 2.2);
+      cx = lerp(5.2, 1.5, u); cy = lerp(2.2, 3.2, u); cz = lerp(13.5, 14.5, u);
+      ly0 = lerp(1.2, 2.2, u);
+    } else if (t < 7.8) {
+      // Spiral upward following bunnies popping out onto the neon shelves!
+      const u = (t - 2.2) / 5.6;
+      const ang = lerp(0.10, -0.78, u);
+      const rad = lerp(14.5, 13.0, u);
+      cx = Math.sin(ang) * rad; cz = Math.cos(ang) * rad;
+      cy = lerp(3.2, 10.6, easeOutCubic(u));
+      ly0 = lerp(2.2, 9.8, easeOutCubic(u));
+    } else if (t < 11.4) {
+      const u = smoothstep(7.8, 11.4, t);
+      const ang = lerp(-0.78, -0.05, u);
+      const rad = lerp(13.0, 24.4, u);
+      cx = Math.sin(ang) * rad; cz = Math.cos(ang) * rad;
+      cy = lerp(10.6, 6.4, u);
+      ly0 = lerp(9.8, 6.2, u);
+    } else {
+      // Generous headroom for Kun Bunny's star halo + full skating stage visible!
+      const u = smoothstep(11.4, 13.5, t);
+      const sway = Math.sin((t - 11.4) * 0.25) * 0.06;
+      const rad = 24.4 * (VIDEO_MODE ? 1.0 : dragZoom);
+      cx = Math.sin(-0.05 + sway) * rad; cz = Math.cos(-0.05 + sway) * rad;
+      cy = 6.4 + (VIDEO_MODE ? 0 : dragPitch * 7.5);
+      lx0 = lerp(0.0, -3.55, u);
+      ly0 = 6.2;
+    }
+    camera.position.set(cx, cy, cz);
+    camera.lookAt(lx0, ly0, 0);
+
+    const tp = smoothstep(12.2, 13.7, t);
+    titleEl.style.opacity = tp.toFixed(4);
+    titleEl.style.transform = `translateY(${(-50 + (1 - tp) * 4).toFixed(2)}%)`;
+    footEl.style.opacity = smoothstep(12.8, 14.2, t).toFixed(4);
+
+    renderBloom();
+  }
+
+  window.setVideoTime = setVideoTime;
+
+  window.addEventListener('resize', () => {
+    if (VIDEO_MODE) return;
+    W0 = window.innerWidth; H0 = window.innerHeight;
+    renderer.setSize(W0, H0);
+    camera.aspect = W0 / H0; camera.updateProjectionMatrix();
+    snowMat.uniforms.uScale.value = H0 / 1080.0;
+  });
+
+  if (VIDEO_MODE) {
+    setVideoTime(0.0);
+  } else {
+    let t0 = performance.now();
+    document.getElementById('btn-jump').onclick = () => { partyJumpT0 = lastT; };
+    document.getElementById('btn-disco').onclick = (e) => {
+      discoMode = !discoMode;
+      e.target.classList.toggle('active', discoMode);
+    };
+    document.getElementById('btn-replay').onclick = () => { dragYaw = 0; dragPitch = 0; dragZoom = 1.0; t0 = performance.now(); };
+    const modal = document.getElementById('modal');
+    document.getElementById('btn-edit').onclick = () => modal.classList.add('open');
+    document.getElementById('btn-cancel').onclick = () => modal.classList.remove('open');
+    document.getElementById('btn-save').onclick = () => {
+      document.getElementById('txt-l1').textContent = document.getElementById('in-l1').value.trim() || '丑萌兔圣诞树';
+      document.getElementById('txt-l2').textContent = document.getElementById('in-l2').value.trim() || '全员开蹦！';
+      document.getElementById('txt-sub').textContent = document.getElementById('in-sub').value.trim() || 'MERRY CHRISTMAS · BLIND BOX EDITION';
+      modal.classList.remove('open');
+    };
+    const bgmIn = document.getElementById('bgm-in'), bgmAu = document.getElementById('bgm-au'), bgmBtn = document.getElementById('btn-bgm');
+    bgmBtn.onclick = () => {
+      if (bgmAu.src && !bgmAu.paused) { bgmAu.pause(); bgmBtn.textContent = '♫ 播放BGM'; }
+      else if (bgmAu.src) { bgmAu.play(); bgmBtn.textContent = '❚❚ 暂停BGM'; }
+      else bgmIn.click();
+    };
+    bgmIn.onchange = (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      bgmAu.src = URL.createObjectURL(f); bgmAu.play(); bgmBtn.textContent = '❚❚ 暂停BGM';
+    };
+    const loop = (now) => { setVideoTime((now - t0) / 1000.0); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>
